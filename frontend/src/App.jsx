@@ -1,17 +1,23 @@
-import { BrowserRouter } from "react-router-dom";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+} from "react-router-dom";
 
-import Sidebar from "./components/Sidebar";
-import Header from "./components/Header";
-import Footer from "./components/Footer";
-
+import DashboardLayout from "./layouts/DashboardLayout";
 import "./styles/dashboard.css";
 
 function App() {
   return (
     <BrowserRouter>
-      <Sidebar />
-      <Header />
-      <Footer />
+      <Routes>
+        <Route path="/" element={<DashboardLayout />}>
+          <Route
+            index
+            element={<h2>Dashboard Overview</h2>}
+          />
+        </Route>
+      </Routes>
     </BrowserRouter>
   );
 }

@@ -42,9 +42,12 @@ export default function Sidebar() {
             key={path}
             to={path}
             end={path === "/"}
+            title={name}
+            aria-label={name}
             className={({ isActive }) =>
               `nav-item ${isActive ? "active" : ""}`
             }
+            
           >
             <Icon size={20} />
             <span>{name}</span>
@@ -61,3 +64,4 @@ export default function Sidebar() {
     </aside>
   );
 }
+
