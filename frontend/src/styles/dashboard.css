@@ -1237,3 +1237,208 @@
     flex: 1;
   }
 }
+
+/* ==============================
+   Device Management
+================================ */
+
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.device-card {
+  padding: 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.device-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.device-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.device-icon {
+  width: 54px;
+  height: 54px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #ccfbf1;
+  color: #0d9488;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.device-identity h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #0f172a;
+}
+
+.device-identity p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.status-badge.online {
+  background: #dcfce7;
+  color: #15803d;
+  gap: 6px;
+}
+
+.status-badge.offline {
+  background: #f1f5f9;
+  color: #64748b;
+  gap: 6px;
+}
+
+/* Battery Monitoring */
+
+.device-battery {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 18px;
+  border-radius: 8px;
+  margin-bottom: 24px;
+}
+
+.battery-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.battery-heading span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.battery-heading strong {
+  color: #0f172a;
+  font-size: 18px;
+}
+
+.battery-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 20px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.battery-fill {
+  height: 100%;
+  border-radius: 20px;
+  transition: width 0.3s;
+}
+
+.battery-fill.teal {
+  background: #0d9488;
+}
+
+.battery-fill.amber {
+  background: #d97706;
+}
+
+.battery-fill.red {
+  background: #dc2626;
+}
+
+.device-battery p {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* Device Actions */
+
+.device-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+
+/* Hardware Diagnostics */
+
+.device-diagnostics {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.diagnostic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.diagnostic-row:last-child {
+  border-bottom: none;
+}
+
+.diagnostic-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.diagnostic-name svg {
+  flex-shrink: 0;
+}
+
+.diagnostic-success {
+  color: #16a34a;
+}
+
+.diagnostic-pending {
+  color: #94a3b8;
+}
+
+/* Responsive Device Management */
+
+@media (max-width: 550px) {
+  .device-card {
+    padding: 14px;
+  }
+
+  .device-card-header {
+    flex-wrap: wrap;
+  }
+
+  .device-actions .monitor-button {
+    width: 100%;
+  }
+
+  .diagnostic-name {
+    font-size: 11px;
+  }
+
+  .diagnostic-row {
+    gap: 8px;
+  }
+}
