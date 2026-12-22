@@ -1,4 +1,4 @@
-# FallSense – Smart Wearable Fall Detection and Emergency Alert System
+# FallSense - Smart Wearable Fall Detection and Emergency Alert System
 
 FallSense is a low-cost IoT-based wearable system designed to detect
 potential human falls using real-time motion sensor analysis and

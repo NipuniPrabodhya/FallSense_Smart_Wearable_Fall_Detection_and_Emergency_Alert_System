@@ -1,27 +1,60 @@
 #include <Arduino.h>
+#include "config.h"
+#include "motion_sensor.h"
 
-#define DEVICE_NAME "FallSense-001"
-#define FIRMWARE_VERSION "0.1.0"
+MotionData motion;
 
 void setup() {
-    Serial.begin(115200);
+    Serial.begin(SERIAL_BAUD_RATE);
     delay(1000);
 
-    Serial.println("================================");
+    Serial.println("==============================");
     Serial.println("FallSense Wearable System");
-    Serial.println("================================");
 
     Serial.print("Device ID: ");
     Serial.println(DEVICE_NAME);
 
     Serial.print("Firmware Version: ");
     Serial.println(FIRMWARE_VERSION);
+    Serial.println("==============================");
 
-    Serial.println("System Status: Initialized");
-    Serial.println("================================");
+    Serial.println("[INFO] Initializing MPU6050...");
+
+    if (!initializeMotionSensor()) {
+        Serial.println("[ERROR] MPU6050 not detected!");
+
+        while (true) {
+            delay(1000);
+        }
+    }
+
+    Serial.println("[SUCCESS] MPU6050 initialized.");
+    Serial.println("==============================");
 }
 
 void loop() {
-    Serial.println("[INFO] FallSense system running...");
-    delay(2000);
+    if (!readMotionSensor(motion)) {
+        Serial.println("[ERROR] Sensor reading failed.");
+        delay(500);
+        return;
+    }
+
+    Serial.printf(
+        "Accel: X=%.2f Y=%.2f Z=%.2f m/s^2\n",
+        motion.ax, motion.ay, motion.az
+    );
+
+    Serial.printf(
+        "Gyro:  X=%.2f Y=%.2f Z=%.2f rad/s\n",
+        motion.gx, motion.gy, motion.gz
+    );
+
+    Serial.printf(
+        "Temperature: %.2f C\n",
+        motion.temperature
+    );
+
+    Serial.println("------------------------------");
+
+    delay(500);
 }
