@@ -145,3 +145,42 @@ export const fallHistoryData = [
     status: "Cancelled",
   },
 ];
+
+export const emergencyAlertsData = [
+  {
+    id: "ALT-001",
+    device: "FallSense-001",
+    type: "Potential Fall",
+    timestamp: "2026-12-23T10:42:00+05:30",
+    acceleration: 3.65,
+    status: "Active",
+    message: "Sudden impact and orientation change detected.",
+  },
+  {
+    id: "ALT-002",
+    device: "FallSense-001",
+    type: "Manual SOS",
+    timestamp: "2026-12-23T09:30:00+05:30",
+    acceleration: null,
+    status: "Acknowledged",
+    message: "Manual emergency assistance requested.",
+  },
+  {
+    id: "ALT-003",
+    device: "FallSense-001",
+    type: "Potential Fall",
+    timestamp: "2026-12-22T14:20:00+05:30",
+    acceleration: 4.12,
+    status: "Resolved",
+    message: "Fall alert reviewed and resolved.",
+  },
+  {
+    id: "ALT-004",
+    device: "FallSense-001",
+    type: "Potential Fall",
+    timestamp: "2026-12-21T16:45:00+05:30",
+    acceleration: 2.72,
+    status: "Cancelled",
+    message: "Simulated false alarm cancelled.",
+  },
+];
