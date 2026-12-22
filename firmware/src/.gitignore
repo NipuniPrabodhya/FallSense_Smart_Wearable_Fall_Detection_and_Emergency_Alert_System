@@ -1,0 +1,28 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# VS Code
+.vscode/
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Build outputs
+dist/
+build/
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+secrets.h
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
