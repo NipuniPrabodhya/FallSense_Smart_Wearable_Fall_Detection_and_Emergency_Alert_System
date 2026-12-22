@@ -1136,3 +1136,104 @@
     flex: 1 1 100%;
   }
 }
+
+/* ==============================
+   Analytics Dashboard
+================================ */
+
+.analytics-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.analytics-period {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #334155;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.analytics-period:focus {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+.analytics-summary-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.analytics-summary-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.analytics-summary-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: #ccfbf1;
+  color: #0d9488;
+  flex-shrink: 0;
+}
+
+.analytics-summary-item > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.analytics-summary-item span {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.analytics-summary-item strong {
+  font-size: 21px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+/* Responsive Analytics */
+
+@media (max-width: 1250px) {
+  .analytics-summary-grid {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .analytics-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .analytics-actions {
+    width: 100%;
+  }
+
+  .analytics-period,
+  .analytics-actions .monitor-button {
+    flex: 1;
+  }
+}
