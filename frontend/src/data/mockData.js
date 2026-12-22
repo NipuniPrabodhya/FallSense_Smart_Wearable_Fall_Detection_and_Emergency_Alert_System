@@ -184,3 +184,16 @@ export const emergencyAlertsData = [
     message: "Simulated false alarm cancelled.",
   },
 ];
+
+export const devicesData = [
+  {
+    ...deviceStatus,
+    microcontroller: "ESP32 DevKit V1",
+    sensor: "MPU6050",
+    communication: "Wi-Fi",
+    samplingTarget: 100,
+    dashboardInterval: 1000,
+    location: "Wearable Prototype",
+    dataSource: "Simulation",
+  },
+];
