@@ -1,4 +1,4 @@
-﻿import {
+import {
   Cpu,
   Activity,
   BellRing,
@@ -20,14 +20,48 @@ import {
 
 import StatCard from "../components/StatCard";
 
-import {
-  dashboardStats,
-  accelerationData,
-  weeklyFallData,
-  recentEvents,
-} from "../data/mockData";
+import { analyticsApi, motionApi, alertApi, DEVICE_ID, DATA_SOURCE } from "../services/api";
+import { SOCKET_EVENTS } from "../services/socket";
+import { adaptMotion } from "../services/dataAdapters";
+import useResource from "../hooks/useResource";
+import ResourceNotice from "../components/ResourceNotice";
+
+const events = [
+  SOCKET_EVENTS.FALL_DETECTED,
+  SOCKET_EVENTS.ALERT_CREATED,
+  SOCKET_EVENTS.ALERT_UPDATED,
+  SOCKET_EVENTS.DEVICE_HEARTBEAT,
+  SOCKET_EVENTS.DEVICE_UPDATED,
+];
+
+async function loadOverview() {
+  const [stats, trends, alerts] = await Promise.all([
+    analyticsApi.getOverview(),
+    analyticsApi.getFalls(7),
+    alertApi.getAll({ limit: 5 }),
+  ]);
+
+  return {
+    stats,
+    weeklyFallData: trends.dailyTrends,
+    recentEvents: alerts.alerts,
+  };
+}
+
+async function loadMotion() {
+  const readings = await motionApi.getHistory(DEVICE_ID, 20);
+  return readings.map(adaptMotion);
+}
 
 export default function Overview() {
+  const overview = useResource(loadOverview, { events, interval: 5000 });
+  const motion = useResource(loadMotion, { interval: 5000 });
+
+  const stats = overview.data?.stats;
+  const accelerationData = motion.data || [];
+  const weeklyFallData = overview.data?.weeklyFallData || [];
+  const recentEvents = overview.data?.recentEvents || [];
+
   return (
     <section className="page-container">
       <div className="page-heading">
@@ -38,20 +72,23 @@ export default function Overview() {
         </p>
       </div>
 
+      <p>Event source: {DATA_SOURCE} · Motion device: {DEVICE_ID}</p>
+      <ResourceNotice resource={overview} />
+
       {/* KPI Cards */}
 
       <div className="stats-grid">
         <StatCard
           title="Connected Devices"
-          value={dashboardStats.connectedDevices}
-          description="Simulated device connection"
+          value={stats?.devices.online ?? "—"}
+          description="Recent heartbeat (source unverified)"
           icon={<Cpu size={22} />}
           color="teal"
         />
 
         <StatCard
           title="Fall Events Today"
-          value={dashboardStats.fallEventsToday}
+          value={stats?.falls.today ?? "—"}
           description="Potential fall detections"
           icon={<Activity size={22} />}
           color="amber"
@@ -59,16 +96,16 @@ export default function Overview() {
 
         <StatCard
           title="Active Alerts"
-          value={dashboardStats.activeAlerts}
-          description="Requires attention"
+          value={stats?.alerts.active ?? "—"}
+          description="Unacknowledged events in selected source"
           icon={<BellRing size={22} />}
           color="red"
         />
 
         <StatCard
           title="Battery Level"
-          value={`${dashboardStats.batteryLevel}%`}
-          description="Simulated battery status"
+          value={stats?.devices.averageBattery != null ? `${stats.devices.averageBattery}%` : "—"}
+          description="Reported average battery"
           icon={<BatteryCharging size={22} />}
           color="blue"
         />
@@ -80,7 +117,9 @@ export default function Overview() {
         <div className="dashboard-panel">
           <div className="panel-heading">
             <h3>Acceleration Monitoring</h3>
-            <p>Simulated motion sensor readings</p>
+            <p>Stored telemetry — source unverified</p>
+            <ResourceNotice resource={motion} />
+            {motion.data?.length === 0 && <p>No stored readings.</p>}
           </div>
 
           <ResponsiveContainer width="100%" height={280}>
@@ -95,7 +134,7 @@ export default function Overview() {
               <YAxis
                 fontSize={11}
                 unit="g"
-                domain={[0, 4]}
+                domain={[0, "auto"]}
               />
 
               <Tooltip />
@@ -109,15 +148,6 @@ export default function Overview() {
                 strokeWidth={2}
                 dot={false}
               />
-
-              <Line
-                type="linear"
-                dataKey="threshold"
-                name="Impact Threshold"
-                stroke="#dc2626"
-                strokeDasharray="5 5"
-                dot={false}
-              />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -125,7 +155,7 @@ export default function Overview() {
         <div className="dashboard-panel">
           <div className="panel-heading">
             <h3>Weekly Fall Statistics</h3>
-            <p>Detected and cancelled fall events</p>
+            <p>Recorded events, including cancelled</p>
           </div>
 
           <ResponsiveContainer width="100%" height={280}>
@@ -135,7 +165,7 @@ export default function Overview() {
                 stroke="#e2e8f0"
               />
 
-              <XAxis dataKey="day" fontSize={11} />
+              <XAxis dataKey="date" fontSize={11} />
 
               <YAxis
                 fontSize={11}
@@ -146,16 +176,9 @@ export default function Overview() {
               <Legend />
 
               <Bar
-                dataKey="falls"
-                name="Detected Events"
+                dataKey="count"
+                name="Recorded Events"
                 fill="#0d9488"
-                radius={[4, 4, 0, 0]}
-              />
-
-              <Bar
-                dataKey="cancelled"
-                name="Cancelled"
-                fill="#94a3b8"
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>
@@ -168,7 +191,7 @@ export default function Overview() {
       <div className="dashboard-panel">
         <div className="panel-heading">
           <h3>Recent Emergency Events</h3>
-          <p>Latest simulated fall and SOS events</p>
+          <p>Latest fall and SOS events for selected source</p>
         </div>
 
         <div className="table-wrapper">
@@ -185,12 +208,13 @@ export default function Overview() {
             </thead>
 
             <tbody>
+              {recentEvents.length === 0 && <tr><td colSpan={6}>No records loaded.</td></tr>}
               {recentEvents.map((event) => (
                 <tr key={event.id}>
-                  <td>{event.id}</td>
-                  <td>{event.device}</td>
+                  <td>{event.eventId}</td>
+                  <td>{event.deviceId}</td>
                   <td>{event.type}</td>
-                  <td>{event.time}</td>
+                  <td>{new Date(event.timestamp).toLocaleString("en-GB", { timeZone: "Asia/Colombo" })}</td>
 
                   <td>
                     {event.acceleration === null

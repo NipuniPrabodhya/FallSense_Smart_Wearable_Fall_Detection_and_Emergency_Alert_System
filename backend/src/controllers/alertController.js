@@ -8,15 +8,26 @@ import {
   successResponse,
 } from "../utils/apiResponse.js";
 
+import {
+  emitRealtimeEvent,
+} from "../sockets/socketServer.js";
+
+import {
+  SOCKET_EVENTS,
+} from "../sockets/socketEvents.js";
+
+
 export async function receiveSOS(req, res, next) {
   try {
     const alert = await createSOSAlert(
       req.body ?? {}
     );
-emitRealtimeEvent(
-    SOCKET_EVENTS.ALERT_CREATED,
-    data
-);
+
+    emitRealtimeEvent(
+      SOCKET_EVENTS.ALERT_CREATED,
+      alert
+    );
+
     return successResponse(
       res,
       "SOS alert recorded successfully.",
@@ -27,6 +38,7 @@ emitRealtimeEvent(
     next(error);
   }
 }
+
 
 export async function listAlerts(req, res, next) {
   try {
@@ -44,12 +56,18 @@ export async function listAlerts(req, res, next) {
   }
 }
 
+
 export async function changeAlertStatus(req, res, next) {
   try {
     const alert = await updateAlertStatus(
       req.params.kind,
       req.params.id,
       req.body?.status
+    );
+
+    emitRealtimeEvent(
+      SOCKET_EVENTS.ALERT_UPDATED,
+      alert
     );
 
     return successResponse(

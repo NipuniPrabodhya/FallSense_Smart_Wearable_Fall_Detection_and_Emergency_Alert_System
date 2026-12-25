@@ -1,6 +1,12 @@
+import { useSyncExternalStore } from "react";
+import { Link } from "react-router-dom";
+import { DATA_SOURCE } from "../services/api";
+import { subscribeToConnection, getConnectionSnapshot } from "../services/socket";
 import { Bell, UserCircle, Wifi } from "lucide-react";
 
 export default function Header() {
+  const connected = useSyncExternalStore(subscribeToConnection, getConnectionSnapshot);
+
   return (
     <header className="dashboard-header">
       <div className="header-title">
@@ -11,12 +17,12 @@ export default function Header() {
       <div className="header-actions">
         <div className="connection-status">
           <Wifi size={16} />
-          <span>Demo Mode</span>
+          <span>{DATA_SOURCE === "simulation" ? "Simulation" : "Device events"} · {connected ? "Connected" : "Disconnected"}</span>
         </div>
 
-        <div className="notification-icon" title="Notifications">
+        <Link to="/alerts" className="notification-icon" title="Notifications" aria-label="Emergency alerts">
           <Bell size={22} />
-        </div>
+        </Link>
 
         <div className="header-divider" />
 
@@ -24,8 +30,8 @@ export default function Header() {
           <UserCircle size={32} />
 
           <div className="user-details">
-            <span>Administrator</span>
-            <small>System Admin</small>
+            <span>Local dashboard</span>
+            <small>Prototype</small>
           </div>
         </div>
       </div>

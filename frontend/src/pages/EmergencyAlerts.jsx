@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 
 import {
   BellRing,
@@ -14,50 +14,79 @@ import {
 
 import StatCard from "../components/StatCard";
 
-import {
-  emergencyAlertsData,
-} from "../data/mockData";
+import { alertApi, fallApi, DATA_SOURCE, DEVICE_ID } from "../services/api";
+import { SOCKET_EVENTS } from "../services/socket";
+import { loadRecords } from "../services/dataAdapters";
+import { getAlertStatistics } from "../services/alertService";
+import useResource from "../hooks/useResource";
+import ResourceNotice from "../components/ResourceNotice";
 
-import {
-  createEmergencyAlert,
-  updateAlertStatus,
-  getAlertStatistics,
-} from "../services/alertService";
+const events = [
+  SOCKET_EVENTS.FALL_DETECTED,
+  SOCKET_EVENTS.ALERT_CREATED,
+  SOCKET_EVENTS.ALERT_UPDATED,
+];
+
+const loadAlerts = () => loadRecords(alertApi.getAll, "alerts");
 
 export default function EmergencyAlerts() {
-  const [alerts, setAlerts] = useState(
-    () => emergencyAlertsData
-  );
-
+  const resource = useResource(loadAlerts, { events, interval: 10000 });
+  const alerts = resource.data?.records || [];
   const [filter, setFilter] = useState("All");
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   const statistics = getAlertStatistics(alerts);
-
   const displayedAlerts = alerts.filter(
-    (alert) =>
-      filter === "All" || alert.status === filter
+    (alert) => filter === "All" || alert.status === filter
   );
 
-  function simulateAlert(type) {
-    const newAlert = createEmergencyAlert(type);
+  async function simulateAlert(type) {
+    if (DATA_SOURCE !== "simulation" || busy) return;
 
-    setAlerts((previous) => [
-      newAlert,
-      ...previous,
-    ]);
+    setBusy(true);
+    setActionError("");
 
-    setFilter("All");
+    try {
+      const eventId = `SIM-${crypto.randomUUID()}`;
+
+      if (type === "Manual SOS") {
+        await alertApi.createSimulation({ eventId, deviceId: DEVICE_ID });
+      } else {
+        await fallApi.createSimulation({
+          eventId,
+          deviceId: DEVICE_ID,
+          peakAcceleration: 3.85,
+          orientationChange: 55,
+          inactivityDuration: 5,
+          minimumAcceleration: 0.4,
+        });
+      }
+
+      setFilter("All");
+      resource.refresh();
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function changeStatus(id, status) {
-    setAlerts((previous) =>
-      updateAlertStatus(previous, id, status)
-    );
-  }
+  async function changeStatus(id, status) {
+    const alert = alerts.find((record) => record.id === id);
+    if (!alert || busy) return;
 
-  function resetAlerts() {
-    setAlerts(emergencyAlertsData);
-    setFilter("All");
+    setBusy(true);
+    setActionError("");
+
+    try {
+      await alertApi.updateStatus(alert.kind, alert.eventId, status);
+      resource.refresh();
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -79,6 +108,7 @@ export default function EmergencyAlerts() {
 
           <button
             className="monitor-button danger"
+            disabled={busy || DATA_SOURCE !== "simulation"}
             onClick={() =>
               simulateAlert("Manual SOS")
             }
@@ -89,6 +119,7 @@ export default function EmergencyAlerts() {
 
           <button
             className="monitor-button warning"
+            disabled={busy || DATA_SOURCE !== "simulation"}
             onClick={() =>
               simulateAlert("Potential Fall")
             }
@@ -99,10 +130,10 @@ export default function EmergencyAlerts() {
 
           <button
             className="monitor-button secondary"
-            onClick={resetAlerts}
+            onClick={resource.refresh}
           >
             <RotateCcw size={16} />
-            Reset
+            Refresh
           </button>
 
         </div>
@@ -113,10 +144,13 @@ export default function EmergencyAlerts() {
       <div className="simulation-notice">
         <Radio size={18} />
 
-        Simulation Mode — emergency alerts are
-        generated locally for demonstration.
-        No external notifications are sent.
+        Event source: {DATA_SOURCE}. Alerts are stored in the backend.
+        External notifications are not implemented.
       </div>
+
+      <ResourceNotice resource={resource} />
+      {actionError && <p role="alert" className="filter-error">{actionError}</p>}
+      {resource.data?.limited && <p>Showing the latest 1,000 records; counts apply to loaded records.</p>}
 
       {/* Alert statistics */}
 
@@ -124,7 +158,7 @@ export default function EmergencyAlerts() {
 
         <StatCard
           title="Active Alerts"
-          value={statistics.active}
+          value={resource.data ? statistics.active : "—"}
           description="Requires attention"
           icon={<BellRing size={22} />}
           color="red"
@@ -132,7 +166,7 @@ export default function EmergencyAlerts() {
 
         <StatCard
           title="Acknowledged"
-          value={statistics.acknowledged}
+          value={resource.data ? statistics.acknowledged : "—"}
           description="Alerts under review"
           icon={<Clock size={22} />}
           color="amber"
@@ -140,7 +174,7 @@ export default function EmergencyAlerts() {
 
         <StatCard
           title="Resolved"
-          value={statistics.resolved}
+          value={resource.data ? statistics.resolved : "—"}
           description="Handled emergency events"
           icon={<CheckCircle size={22} />}
           color="teal"
@@ -148,7 +182,7 @@ export default function EmergencyAlerts() {
 
         <StatCard
           title="Cancelled"
-          value={statistics.cancelled}
+          value={resource.data ? statistics.cancelled : "—"}
           description="Dismissed emergency events"
           icon={<XCircle size={22} />}
           color="blue"
@@ -167,14 +201,14 @@ export default function EmergencyAlerts() {
 
           <div>
             <strong>
-              {statistics.active} active emergency{" "}
+              {statistics.active} active {DATA_SOURCE === "simulation" ? "simulated" : "recorded"}{" "}
               {statistics.active === 1
                 ? "alert"
                 : "alerts"}
             </strong>
 
             <p>
-              Review the simulated events below.
+              Review the recorded events below. External notifications are not sent.
             </p>
           </div>
         </div>
@@ -254,7 +288,7 @@ export default function EmergencyAlerts() {
                   <div>
                     <h4>{alert.type}</h4>
 
-                    <p>{alert.device}</p>
+                    <p>{alert.deviceId}</p>
                   </div>
 
                 </div>
@@ -270,7 +304,7 @@ export default function EmergencyAlerts() {
               </div>
 
               <p className="alert-message">
-                {alert.message}
+                Source: {alert.source} · {alert.type === "Manual SOS" ? "Manual request" : "Potential fall record"}
               </p>
 
               <div className="alert-metadata">
@@ -289,7 +323,7 @@ export default function EmergencyAlerts() {
                   <span>Peak Acceleration</span>
 
                   <strong>
-                    {alert.acceleration === null
+                    {alert.acceleration == null
                       ? "Not applicable"
                       : `${alert.acceleration.toFixed(2)} g`}
                   </strong>
@@ -299,7 +333,7 @@ export default function EmergencyAlerts() {
                   <span>Alert ID</span>
 
                   <strong className="alert-id">
-                    {alert.id}
+                    {alert.eventId}
                   </strong>
                 </div>
 
@@ -325,6 +359,7 @@ export default function EmergencyAlerts() {
                   {alert.status === "Active" && (
                     <button
                       className="monitor-button warning"
+                    disabled={busy}
                       onClick={() =>
                         changeStatus(
                           alert.id,
@@ -339,6 +374,7 @@ export default function EmergencyAlerts() {
 
                   <button
                     className="monitor-button primary"
+                    disabled={busy}
                     onClick={() =>
                       changeStatus(
                         alert.id,
@@ -352,6 +388,7 @@ export default function EmergencyAlerts() {
 
                   <button
                     className="monitor-button secondary"
+                    disabled={busy}
                     onClick={() =>
                       changeStatus(
                         alert.id,

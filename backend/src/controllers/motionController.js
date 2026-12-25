@@ -1,12 +1,4 @@
 import {
-    emitRealtimeEvent
-} from "../sockets/socketServer.js";
-
-import {
-    SOCKET_EVENTS
-} from "../sockets/socketEvents.js";
-
-import {
   createMotionReading,
   getLatestMotionReading,
   getMotionHistory,
@@ -16,10 +8,24 @@ import {
   successResponse,
 } from "../utils/apiResponse.js";
 
+import {
+  emitRealtimeEvent,
+} from "../sockets/socketServer.js";
+
+import {
+  SOCKET_EVENTS,
+} from "../sockets/socketEvents.js";
+
+
 export async function receiveMotionData(req, res, next) {
   try {
     const reading = await createMotionReading(
       req.body ?? {}
+    );
+
+    emitRealtimeEvent(
+      SOCKET_EVENTS.MOTION_UPDATE,
+      reading
     );
 
     return successResponse(
@@ -32,6 +38,7 @@ export async function receiveMotionData(req, res, next) {
     next(error);
   }
 }
+
 
 export async function getLatestReading(req, res, next) {
   try {
@@ -48,6 +55,7 @@ export async function getLatestReading(req, res, next) {
     next(error);
   }
 }
+
 
 export async function getHistory(req, res, next) {
   try {

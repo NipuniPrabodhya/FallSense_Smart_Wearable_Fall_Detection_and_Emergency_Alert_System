@@ -8,6 +8,15 @@ import {
   successResponse,
 } from "../utils/apiResponse.js";
 
+import {
+  emitRealtimeEvent,
+} from "../sockets/socketServer.js";
+
+import {
+  SOCKET_EVENTS,
+} from "../sockets/socketEvents.js";
+
+
 export async function receiveFallEvent(req, res, next) {
   try {
     const event = await createFallEvent(
@@ -15,9 +24,9 @@ export async function receiveFallEvent(req, res, next) {
     );
 
     emitRealtimeEvent(
-    SOCKET_EVENTS.FALL_DETECTED,
-    data
-);
+      SOCKET_EVENTS.FALL_DETECTED,
+      event
+    );
 
     return successResponse(
       res,
@@ -29,6 +38,7 @@ export async function receiveFallEvent(req, res, next) {
     next(error);
   }
 }
+
 
 export async function listFallEvents(req, res, next) {
   try {
@@ -43,6 +53,7 @@ export async function listFallEvents(req, res, next) {
     next(error);
   }
 }
+
 
 export async function getFallEvent(req, res, next) {
   try {

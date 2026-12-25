@@ -10,9 +10,25 @@ import {
   successResponse,
 } from "../utils/apiResponse.js";
 
+import {
+  emitRealtimeEvent,
+} from "../sockets/socketServer.js";
+
+import {
+  SOCKET_EVENTS,
+} from "../sockets/socketEvents.js";
+
+
 export async function createDevice(req, res, next) {
   try {
-    const device = await registerDevice(req.body ?? {});
+    const device = await registerDevice(
+      req.body ?? {}
+    );
+
+    emitRealtimeEvent(
+      SOCKET_EVENTS.DEVICE_UPDATED,
+      device
+    );
 
     return successResponse(
       res,
@@ -24,6 +40,7 @@ export async function createDevice(req, res, next) {
     next(error);
   }
 }
+
 
 export async function listDevices(req, res, next) {
   try {
@@ -38,6 +55,7 @@ export async function listDevices(req, res, next) {
     next(error);
   }
 }
+
 
 export async function getDevice(req, res, next) {
   try {
@@ -55,11 +73,17 @@ export async function getDevice(req, res, next) {
   }
 }
 
+
 export async function modifyDevice(req, res, next) {
   try {
     const device = await updateDevice(
       req.params.id,
       req.body ?? {}
+    );
+
+    emitRealtimeEvent(
+      SOCKET_EVENTS.DEVICE_UPDATED,
+      device
     );
 
     return successResponse(
@@ -72,11 +96,17 @@ export async function modifyDevice(req, res, next) {
   }
 }
 
+
 export async function receiveHeartbeat(req, res, next) {
   try {
     const device = await recordHeartbeat(
       req.params.id,
       req.body ?? {}
+    );
+
+    emitRealtimeEvent(
+      SOCKET_EVENTS.DEVICE_HEARTBEAT,
+      device
     );
 
     return successResponse(
