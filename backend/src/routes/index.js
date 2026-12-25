@@ -5,6 +5,7 @@ import deviceRoutes from "./deviceRoutes.js";
 import motionRoutes from "./motionRoutes.js";
 import fallRoutes from "./fallRoutes.js";
 import alertRoutes from "./alertRoutes.js";
+import settingsRoutes from "./settingsRoutes.js";
 
 const router = Router();
 
@@ -13,5 +14,6 @@ router.use("/devices", deviceRoutes);
 router.use("/motion", motionRoutes);
 router.use("/falls", fallRoutes);
 router.use("/alerts", alertRoutes);
+router.use("/settings", settingsRoutes);
 
 export default router;
