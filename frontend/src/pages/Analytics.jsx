@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
   Activity,
@@ -15,8 +15,6 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
-  LineChart,
-  Line,
   PieChart,
   Pie,
   Cell,
@@ -25,46 +23,73 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
-  ReferenceLine,
 } from "recharts";
 
 import StatCard from "../components/StatCard";
 
-import { fallHistoryData } from "../data/mockData";
+import { analyticsApi, DATA_SOURCE } from "../services/api";
+import { SOCKET_EVENTS } from "../services/socket";
+import { formatMetric } from "../services/dataAdapters";
+import { exportAnalytics } from "../services/exportService";
+import useResource from "../hooks/useResource";
+import ResourceNotice from "../components/ResourceNotice";
 
-import {
-  filterEventsByPeriod,
-  calculateAnalytics,
-  getDailyTrends,
-  getStatusDistribution,
-  getImpactAnalysis,
-  getImpactDistribution,
-} from "../services/analyticsService";
-
-import {
-  exportFallHistory,
-} from "../services/exportService";
+const events = [SOCKET_EVENTS.FALL_DETECTED, SOCKET_EVENTS.ALERT_UPDATED];
+const statusColors = {
+  Active: "#dc2626",
+  Acknowledged: "#d97706",
+  Resolved: "#0d9488",
+  Cancelled: "#94a3b8",
+};
+const impactLabels = {
+  0: "0–<2.5 g",
+  2.5: "2.5–<4 g",
+  4: "4–<6 g",
+  6: "6–<15 g",
+  Other: "Other",
+};
 
 export default function Analytics() {
   const [period, setPeriod] = useState("7");
+  const load = useCallback(() => analyticsApi.getFalls(Number(period)), [period]);
+  const resource = useResource(load, { events, interval: 15000 });
 
-  const records = filterEventsByPeriod(
-    fallHistoryData,
-    Number(period)
-  );
+  const data = resource.data?.period === Number(period) ? resource.data : null;
+  const summary = data?.summary;
+  const dailyTrends = data?.dailyTrends || [];
 
-  const statistics = calculateAnalytics(records);
+  const statusDistribution = (data?.statusDistribution || []).map((entry) => ({
+    name: entry.status,
+    value: entry.count,
+    color: statusColors[entry.status] || "#64748b",
+  }));
 
-  const dailyTrends = getDailyTrends(records);
+  function countStatus(status) {
+    return data ? statusDistribution.find((entry) => entry.name === status)?.value || 0 : null;
+  }
 
-  const statusDistribution =
-    getStatusDistribution(records);
+  const statistics = {
+    total: summary?.totalFalls ?? null,
+    averageImpact: summary?.averageImpact ?? null,
+    highestImpact: summary?.maximumImpact ?? null,
+    averageInactivity: summary?.averageInactivity ?? null,
+    resolved: countStatus("Resolved"),
+    active: countStatus("Active"),
+    cancelled: countStatus("Cancelled"),
+    resolutionRate: summary?.totalFalls
+      ? Math.round(countStatus("Resolved") / summary.totalFalls * 100)
+      : null,
+  };
 
-  const impactAnalysis =
-    getImpactAnalysis(records);
+  const impactAnalysis = [
+    { label: "Average", impact: statistics.averageImpact },
+    { label: "Maximum", impact: statistics.highestImpact },
+  ].filter((entry) => entry.impact != null);
 
-  const impactDistribution =
-    getImpactDistribution(records);
+  const impactDistribution = (data?.impactDistribution || []).map((entry) => ({
+    range: impactLabels[entry.range] || String(entry.range),
+    events: entry.count,
+  }));
 
   return (
     <section className="page-container">
@@ -92,9 +117,6 @@ export default function Analytics() {
               setPeriod(event.target.value)
             }
           >
-            <option value="3">
-              Last 3 Days
-            </option>
 
             <option value="7">
               Last 7 Days
@@ -103,17 +125,18 @@ export default function Analytics() {
             <option value="30">
               Last 30 Days
             </option>
+            <option value="90">Last 90 Days</option>
           </select>
 
           <button
             className="monitor-button primary"
-            disabled={records.length === 0}
+            disabled={!data || Boolean(resource.error)}
             onClick={() =>
-              exportFallHistory(records)
+              exportAnalytics(data)
             }
           >
             <Download size={16} />
-            Export Data
+            Export Summary
           </button>
 
         </div>
@@ -125,10 +148,11 @@ export default function Analytics() {
       <div className="simulation-notice">
         <Radio size={18} />
 
-        Analytics are based on simulated fall
-        records. Date ranges are relative to
-        the latest recorded event.
+        Source: {DATA_SOURCE}. Date ranges include today in Asia/Colombo.
       </div>
+
+      <ResourceNotice resource={resource} />
+      {!data && !resource.error && <p>Loading selected period...</p>}
 
       {/* KPI cards */}
 
@@ -136,7 +160,7 @@ export default function Analytics() {
 
         <StatCard
           title="Total Fall Events"
-          value={statistics.total}
+          value={statistics.total ?? "—"}
           description="Selected reporting period"
           icon={<Activity size={22} />}
           color="teal"
@@ -145,7 +169,7 @@ export default function Analytics() {
         <StatCard
           title="Average Peak Impact"
           value={
-            `${statistics.averageImpact.toFixed(2)} g`
+            formatMetric(statistics.averageImpact, 2, "g")
           }
           description="Mean recorded acceleration"
           icon={<Zap size={22} />}
@@ -154,7 +178,7 @@ export default function Analytics() {
 
         <StatCard
           title="Resolution Rate"
-          value={`${statistics.resolutionRate}%`}
+          value={statistics.resolutionRate == null ? "—" : `${statistics.resolutionRate}%`}
           description="Resolved events / total events"
           icon={<CheckCircle size={22} />}
           color="teal"
@@ -162,7 +186,7 @@ export default function Analytics() {
 
         <StatCard
           title="Cancelled Alerts"
-          value={statistics.cancelled}
+          value={statistics.cancelled ?? "—"}
           description="Dismissed fall alerts"
           icon={<XCircle size={22} />}
           color="blue"
@@ -212,24 +236,10 @@ export default function Analytics() {
               <Legend />
 
               <Bar
-                dataKey="resolved"
-                name="Resolved"
-                stackId="events"
+                dataKey="count"
+                name="Recorded Events"
                 fill="#0d9488"
-              />
-
-              <Bar
-                dataKey="cancelled"
-                name="Cancelled"
-                stackId="events"
-                fill="#94a3b8"
-              />
-
-              <Bar
-                dataKey="active"
-                name="Active"
-                stackId="events"
-                fill="#dc2626"
+                radius={[4, 4, 0, 0]}
               />
 
             </BarChart>
@@ -293,7 +303,7 @@ export default function Analytics() {
             <h3>Peak Impact Analysis</h3>
 
             <p>
-              Acceleration magnitude by fall event
+              Average and maximum recorded peak acceleration
             </p>
           </div>
 
@@ -301,49 +311,14 @@ export default function Analytics() {
             width="100%"
             height={300}
           >
-            <LineChart data={impactAnalysis}>
-
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="#e2e8f0"
-              />
-
-              <XAxis
-                dataKey="event"
-                fontSize={10}
-              />
-
-              <YAxis
-                unit="g"
-                fontSize={11}
-                domain={[0, "auto"]}
-              />
-
+            <BarChart data={impactAnalysis}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis dataKey="label" fontSize={11} />
+              <YAxis unit="g" fontSize={11} domain={[0, "auto"]} />
               <Tooltip />
               <Legend />
-
-              <ReferenceLine
-                y={2.5}
-                stroke="#dc2626"
-                strokeDasharray="5 5"
-                label={{
-                  value: "Impact threshold",
-                  position: "insideTopRight",
-                  fontSize: 10,
-                  fill: "#dc2626",
-                }}
-              />
-
-              <Line
-                type="linear"
-                dataKey="impact"
-                name="Peak Impact"
-                stroke="#0d9488"
-                strokeWidth={2}
-                dot={{ r: 4 }}
-              />
-
-            </LineChart>
+              <Bar dataKey="impact" name="Peak Impact" fill="#0d9488" />
+            </BarChart>
           </ResponsiveContainer>
 
         </div>
@@ -419,7 +394,7 @@ export default function Analytics() {
               <span>Highest Peak Impact</span>
 
               <strong>
-                {statistics.highestImpact.toFixed(2)} g
+                {formatMetric(statistics.highestImpact, 2, "g")}
               </strong>
             </div>
 
@@ -435,7 +410,7 @@ export default function Analytics() {
               <span>Average Inactivity</span>
 
               <strong>
-                {statistics.averageInactivity.toFixed(1)} s
+                {formatMetric(statistics.averageInactivity, 1, "s")}
               </strong>
             </div>
 
@@ -451,7 +426,7 @@ export default function Analytics() {
               <span>Resolved Events</span>
 
               <strong>
-                {statistics.resolved}
+                {statistics.resolved ?? "—"}
               </strong>
             </div>
 
@@ -467,7 +442,7 @@ export default function Analytics() {
               <span>Active Events</span>
 
               <strong>
-                {statistics.active}
+                {statistics.active ?? "—"}
               </strong>
             </div>
 
