@@ -14,6 +14,11 @@ export async function receiveFallEvent(req, res, next) {
       req.body ?? {}
     );
 
+    emitRealtimeEvent(
+    SOCKET_EVENTS.FALL_DETECTED,
+    data
+);
+
     return successResponse(
       res,
       "Fall event recorded successfully.",
