@@ -1,4 +1,9 @@
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
+
+import {
+    connectSocket,
+    disconnectSocket,
+} from "../services/socket";
 import { Outlet } from "react-router-dom";
 
 import Sidebar from "../components/Sidebar";
@@ -7,6 +12,14 @@ import Footer from "../components/Footer";
 import PageLoader from "../components/PageLoader";
 
 export default function DashboardLayout() {
+  useEffect(() => {
+    connectSocket();
+
+    return () => {
+        disconnectSocket();
+    };
+}, []);
+
   return (
     <div className="dashboard-layout">
 
