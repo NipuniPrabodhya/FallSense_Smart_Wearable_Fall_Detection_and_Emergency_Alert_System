@@ -1,4 +1,12 @@
 import {
+  emitRealtimeEvent,
+} from "../sockets/socketServer.js";
+
+import {
+  SOCKET_EVENTS,
+} from "../sockets/socketEvents.js";
+
+import {
   getDeviceSettings,
   updateDeviceSettings,
   resetDeviceSettings,
@@ -30,18 +38,18 @@ export async function saveSettings(req, res, next) {
       req.params.id,
       req.body ?? {}
     );
-
+   emitRealtimeEvent(
+  SOCKET_EVENTS.SETTINGS_UPDATED,
+  {
+    deviceId: req.params.id,
+  }
+);
     return successResponse(
       res,
       "Device settings saved successfully.",
       settings
     );
-    emitRealtimeEvent(
-    SOCKET_EVENTS.SETTINGS_UPDATED,
-    {
-        deviceId: data.deviceId
-    }
-);
+
   } catch (error) {
     next(error);
   }
@@ -52,18 +60,18 @@ export async function resetSettings(req, res, next) {
     const settings = await resetDeviceSettings(
       req.params.id
     );
-
+  emitRealtimeEvent(
+  SOCKET_EVENTS.SETTINGS_UPDATED,
+  {
+    deviceId: req.params.id,
+  }
+);
     return successResponse(
       res,
       "Default settings restored successfully.",
       settings
     );
-    emitRealtimeEvent(
-    SOCKET_EVENTS.SETTINGS_UPDATED,
-    {
-        deviceId: data.deviceId
-    }
-);
+  
   } catch (error) {
     next(error);
   }
