@@ -1,5 +1,7 @@
 import app from "./app.js";
 import env from "./config/env.js";
+import { createServer } from "node:http";
+import { initializeSocket } from "./sockets/socketServer.js";
 
 import {
   connectDatabase,
@@ -14,8 +16,11 @@ async function startServer() {
     console.log("[INFO] Starting FallSense Backend...");
 
     await connectDatabase();
+    const server = createServer(app);
 
-    server = app.listen(env.PORT, env.HOST, () => {
+const io = initializeSocket(server);
+
+    server.listen(env.PORT, env.HOST, () => {
       console.log("================================");
       console.log("FallSense Backend API");
       console.log("================================");
