@@ -1,4 +1,6 @@
-﻿import {
+﻿import { useEffect, useState } from "react";
+
+import {
   Cpu,
   Activity,
   BellRing,
@@ -21,70 +23,196 @@ import {
 import StatCard from "../components/StatCard";
 
 import {
-  dashboardStats,
-  accelerationData,
-  weeklyFallData,
-  recentEvents,
-} from "../data/mockData";
+  analyticsApi,
+  motionApi,
+  alertApi,
+  DATA_SOURCE,
+} from "../services/api";
+
+import {
+  SOCKET_EVENTS,
+  subscribeToEvent,
+} from "../services/socket";
+
+const DEVICE_ID = "FallSense-001";
 
 export default function Overview() {
+
+  const [stats, setStats] = useState(null);
+  const [motion, setMotion] = useState([]);
+  const [trends, setTrends] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+
+    let active = true;
+    let loading = false;
+
+    const loadDashboard = async () => {
+
+      if (loading) return;
+
+      loading = true;
+
+      try {
+
+        const [overview, analytics, alerts, readings] =
+          await Promise.all([
+            analyticsApi.getOverview(),
+            analyticsApi.getFalls(7),
+            alertApi.getAll({ limit: 5 }),
+            motionApi.getHistory(DEVICE_ID, 20),
+          ]);
+
+        if (!active) return;
+
+        setStats(overview);
+        setTrends(analytics.dailyTrends || []);
+        setEvents(alerts.alerts || []);
+
+        setMotion(
+          (readings || []).map((reading) => ({
+            time: new Date(
+              reading.timestamp
+            ).toLocaleTimeString(),
+
+            acceleration:
+              reading.accelerationMagnitude ??
+              Math.hypot(
+                reading.ax,
+                reading.ay,
+                reading.az
+              ),
+          }))
+        );
+
+        setError("");
+
+      } catch (err) {
+
+        if (active) {
+          setError(err.message);
+        }
+
+      } finally {
+        loading = false;
+      }
+    };
+
+    loadDashboard();
+
+    const timer = setInterval(
+      loadDashboard,
+      5000
+    );
+
+    const subscriptions = [
+      SOCKET_EVENTS.FALL_DETECTED,
+      SOCKET_EVENTS.ALERT_CREATED,
+      SOCKET_EVENTS.ALERT_UPDATED,
+      SOCKET_EVENTS.DEVICE_HEARTBEAT,
+      SOCKET_EVENTS.DEVICE_UPDATED,
+      "connect",
+    ].map((event) =>
+      subscribeToEvent(event, loadDashboard)
+    );
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+
+      subscriptions.forEach(
+        (unsubscribe) => unsubscribe()
+      );
+    };
+
+  }, []);
+
   return (
     <section className="page-container">
+
       <div className="page-heading">
         <h2>System Overview</h2>
         <p>
           Monitor wearable devices, motion activity
           and emergency events.
         </p>
+        <p>Event data source: {DATA_SOURCE}</p>
       </div>
 
-      {/* KPI Cards */}
+      {error && (
+        <p role="alert" style={{ color: "#dc2626" }}>
+          Connection error: {error}.
+          Displayed data may be outdated.
+        </p>
+      )}
+
+      {!stats && !error && (
+        <p>Loading dashboard data...</p>
+      )}
 
       <div className="stats-grid">
+
         <StatCard
           title="Connected Devices"
-          value={dashboardStats.connectedDevices}
-          description="Simulated device connection"
+          value={stats?.devices.online ?? "—"}
+          description="Devices with recent heartbeats"
           icon={<Cpu size={22} />}
           color="teal"
         />
 
         <StatCard
           title="Fall Events Today"
-          value={dashboardStats.fallEventsToday}
-          description="Potential fall detections"
+          value={stats?.falls.today ?? "—"}
+          description="Recorded potential fall events"
           icon={<Activity size={22} />}
           color="amber"
         />
 
         <StatCard
           title="Active Alerts"
-          value={dashboardStats.activeAlerts}
-          description="Requires attention"
+          value={stats?.alerts.active ?? "—"}
+          description={
+            DATA_SOURCE === "simulation"
+              ? "Simulated alerts"
+              : "Unacknowledged alerts"
+          }
           icon={<BellRing size={22} />}
           color="red"
         />
 
         <StatCard
-          title="Battery Level"
-          value={`${dashboardStats.batteryLevel}%`}
-          description="Simulated battery status"
+          title="Average Battery Level"
+          value={
+            stats?.devices.averageBattery != null
+              ? `${stats.devices.averageBattery}%`
+              : "—"
+          }
+          description="Reported device battery level"
           icon={<BatteryCharging size={22} />}
           color="blue"
         />
+
       </div>
 
-      {/* Charts */}
-
       <div className="charts-grid">
+
         <div className="dashboard-panel">
+
           <div className="panel-heading">
             <h3>Acceleration Monitoring</h3>
-            <p>Simulated motion sensor readings</p>
+            <p>Stored telemetry — source unverified</p>
           </div>
 
+          {motion.length === 0 && (
+            <p>No motion readings available.</p>
+          )}
+
           <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={accelerationData}>
+
+            <LineChart data={motion}>
+
               <CartesianGrid
                 strokeDasharray="3 3"
                 stroke="#e2e8f0"
@@ -92,11 +220,7 @@ export default function Overview() {
 
               <XAxis dataKey="time" fontSize={11} />
 
-              <YAxis
-                fontSize={11}
-                unit="g"
-                domain={[0, 4]}
-              />
+              <YAxis fontSize={11} unit="g" />
 
               <Tooltip />
               <Legend />
@@ -110,32 +234,29 @@ export default function Overview() {
                 dot={false}
               />
 
-              <Line
-                type="linear"
-                dataKey="threshold"
-                name="Impact Threshold"
-                stroke="#dc2626"
-                strokeDasharray="5 5"
-                dot={false}
-              />
             </LineChart>
+
           </ResponsiveContainer>
+
         </div>
 
         <div className="dashboard-panel">
+
           <div className="panel-heading">
             <h3>Weekly Fall Statistics</h3>
-            <p>Detected and cancelled fall events</p>
+            <p>Last seven days of recorded events</p>
           </div>
 
           <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={weeklyFallData}>
+
+            <BarChart data={trends}>
+
               <CartesianGrid
                 strokeDasharray="3 3"
                 stroke="#e2e8f0"
               />
 
-              <XAxis dataKey="day" fontSize={11} />
+              <XAxis dataKey="date" fontSize={11} />
 
               <YAxis
                 fontSize={11}
@@ -146,33 +267,31 @@ export default function Overview() {
               <Legend />
 
               <Bar
-                dataKey="falls"
-                name="Detected Events"
+                dataKey="count"
+                name="Fall Events"
                 fill="#0d9488"
                 radius={[4, 4, 0, 0]}
               />
 
-              <Bar
-                dataKey="cancelled"
-                name="Cancelled"
-                fill="#94a3b8"
-                radius={[4, 4, 0, 0]}
-              />
             </BarChart>
+
           </ResponsiveContainer>
+
         </div>
+
       </div>
 
-      {/* Recent Emergency Events */}
-
       <div className="dashboard-panel">
+
         <div className="panel-heading">
           <h3>Recent Emergency Events</h3>
-          <p>Latest simulated fall and SOS events</p>
+          <p>Latest {DATA_SOURCE} fall and SOS events</p>
         </div>
 
         <div className="table-wrapper">
+
           <table className="dashboard-table">
+
             <thead>
               <tr>
                 <th>Event ID</th>
@@ -185,17 +304,32 @@ export default function Overview() {
             </thead>
 
             <tbody>
-              {recentEvents.map((event) => (
+
+              {events.length === 0 && (
+                <tr>
+                  <td colSpan={6}>
+                    No emergency events available.
+                  </td>
+                </tr>
+              )}
+
+              {events.map((event) => (
                 <tr key={event.id}>
-                  <td>{event.id}</td>
-                  <td>{event.device}</td>
+
+                  <td>{event.eventId}</td>
+                  <td>{event.deviceId}</td>
                   <td>{event.type}</td>
-                  <td>{event.time}</td>
 
                   <td>
-                    {event.acceleration === null
+                    {new Date(
+                      event.timestamp
+                    ).toLocaleString()}
+                  </td>
+
+                  <td>
+                    {event.acceleration == null
                       ? "—"
-                      : `${event.acceleration.toFixed(2)} g`}
+                      : `${Number(event.acceleration).toFixed(2)} g`}
                   </td>
 
                   <td>
@@ -205,12 +339,18 @@ export default function Overview() {
                       {event.status}
                     </span>
                   </td>
+
                 </tr>
               ))}
+
             </tbody>
+
           </table>
+
         </div>
+
       </div>
+
     </section>
   );
 }
