@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 
 import {
   History,
@@ -13,10 +13,23 @@ import {
 } from "lucide-react";
 
 import StatCard from "../components/StatCard";
-import { fallHistoryData } from "../data/mockData";
+import { fallApi, DATA_SOURCE } from "../services/api";
+import { SOCKET_EVENTS } from "../services/socket";
+import { adaptFall, loadRecords } from "../services/dataAdapters";
+import useResource from "../hooks/useResource";
+import ResourceNotice from "../components/ResourceNotice";
 import { exportFallHistory } from "../services/exportService";
 
 const PAGE_SIZE = 5;
+const events = [SOCKET_EVENTS.FALL_DETECTED, SOCKET_EVENTS.ALERT_UPDATED];
+
+async function loadHistory() {
+  const result = await loadRecords(fallApi.getAll, "events");
+  return {
+    ...result,
+    records: result.records.map(adaptFall),
+  };
+}
 
 export default function FallHistory() {
   const [search, setSearch] = useState("");
@@ -24,6 +37,9 @@ export default function FallHistory() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [page, setPage] = useState(1);
+
+  const resource = useResource(loadHistory, { events, interval: 15000 });
+  const fallHistoryData = resource.data?.records || [];
 
   const totalEvents = fallHistoryData.length;
 
@@ -126,15 +142,15 @@ export default function FallHistory() {
 
         <StatCard
           title="Total Fall Events"
-          value={totalEvents}
-          description="All recorded potential falls"
+          value={resource.data ? totalEvents : "—"}
+          description="Loaded potential fall events"
           icon={<History size={22} />}
           color="teal"
         />
 
         <StatCard
           title="Active Alerts"
-          value={activeEvents}
+          value={resource.data ? activeEvents : "—"}
           description="Awaiting attention"
           icon={<BellRing size={22} />}
           color="red"
@@ -142,7 +158,7 @@ export default function FallHistory() {
 
         <StatCard
           title="Resolved Events"
-          value={resolvedEvents}
+          value={resource.data ? resolvedEvents : "—"}
           description="Handled fall alerts"
           icon={<CheckCircle size={22} />}
           color="teal"
@@ -150,7 +166,7 @@ export default function FallHistory() {
 
         <StatCard
           title="Cancelled Events"
-          value={cancelledEvents}
+          value={resource.data ? cancelledEvents : "—"}
           description="User-cancelled alerts"
           icon={<XCircle size={22} />}
           color="amber"
@@ -165,9 +181,12 @@ export default function FallHistory() {
         <div className="panel-heading">
           <h3>Fall Event Records</h3>
           <p>
-            Simulated historical fall detection data
+            Recorded fall events · {DATA_SOURCE} source
           </p>
         </div>
+
+        <ResourceNotice resource={resource} />
+        {resource.data?.limited && <p>Latest 1,000 records only. Filters and counts apply to loaded records.</p>}
 
         {/* Filters */}
 
@@ -209,6 +228,7 @@ export default function FallHistory() {
             >
               <option value="All">All Statuses</option>
               <option value="Active">Active</option>
+              <option value="Acknowledged">Acknowledged</option>
               <option value="Resolved">Resolved</option>
               <option value="Cancelled">Cancelled</option>
             </select>
