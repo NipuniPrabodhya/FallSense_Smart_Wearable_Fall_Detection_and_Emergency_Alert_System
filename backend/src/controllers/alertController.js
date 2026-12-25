@@ -13,7 +13,10 @@ export async function receiveSOS(req, res, next) {
     const alert = await createSOSAlert(
       req.body ?? {}
     );
-
+emitRealtimeEvent(
+    SOCKET_EVENTS.ALERT_CREATED,
+    data
+);
     return successResponse(
       res,
       "SOS alert recorded successfully.",
