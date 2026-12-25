@@ -1,39 +1,37 @@
-﻿import { useState } from "react";
-
 import {
   Cpu,
   Wifi,
   WifiOff,
   BatteryCharging,
-  CheckCircle,
-  Clock,
   Radio,
   RotateCcw,
 } from "lucide-react";
 
 import StatCard from "../components/StatCard";
 
-import { devicesData } from "../data/mockData";
+import { deviceApi } from "../services/api";
+import { SOCKET_EVENTS } from "../services/socket";
+import useResource from "../hooks/useResource";
+import ResourceNotice from "../components/ResourceNotice";
 
-import {
-  getDeviceStatistics,
-  toggleDeviceConnection,
-  getBatteryStatus,
-  getDeviceDiagnostics,
-} from "../services/deviceService";
+const events = [SOCKET_EVENTS.DEVICE_HEARTBEAT, SOCKET_EVENTS.DEVICE_UPDATED];
 
 export default function Devices() {
-  const [devices, setDevices] = useState(
-    () => devicesData
-  );
+  const resource = useResource(deviceApi.getAll, { events, interval: 5000 });
+  const devices = resource.data || [];
 
-  const statistics = getDeviceStatistics(devices);
+  const online = devices.filter((device) => device.status === "Online").length;
+  const batteries = devices.map((device) => device.batteryLevel).filter(Number.isFinite);
+  const averageBattery = batteries.length
+    ? Math.round(batteries.reduce((sum, value) => sum + value, 0) / batteries.length)
+    : null;
 
-  function toggleConnection(id) {
-    setDevices((previous) =>
-      toggleDeviceConnection(previous, id)
-    );
-  }
+  const statistics = {
+    total: devices.length,
+    online,
+    offline: devices.length - online,
+    averageBattery,
+  };
 
   return (
     <section className="page-container">
@@ -53,10 +51,10 @@ export default function Devices() {
 
         <button
           className="monitor-button secondary"
-          onClick={() => setDevices(devicesData)}
+          onClick={resource.refresh}
         >
           <RotateCcw size={16} />
-          Reset Simulation
+          Refresh Devices
         </button>
 
       </div>
@@ -66,10 +64,10 @@ export default function Devices() {
       <div className="simulation-notice">
         <Radio size={18} />
 
-        Simulation Mode — device connectivity,
-        battery values and diagnostics are
-        demonstration data.
+        Connectivity is based on server heartbeats. Physical identity and hardware health are not verified.
       </div>
+
+      <ResourceNotice resource={resource} />
 
       {/* Device statistics */}
 
@@ -77,32 +75,32 @@ export default function Devices() {
 
         <StatCard
           title="Total Devices"
-          value={statistics.total}
-          description="Registered demo devices"
+          value={resource.data ? statistics.total : "—"}
+          description="Registered backend devices"
           icon={<Cpu size={22} />}
           color="teal"
         />
 
         <StatCard
           title="Online Devices"
-          value={statistics.online}
-          description="Simulated active connections"
+          value={resource.data ? statistics.online : "—"}
+          description="Recent heartbeats"
           icon={<Wifi size={22} />}
           color="teal"
         />
 
         <StatCard
           title="Offline Devices"
-          value={statistics.offline}
-          description="Simulated disconnected devices"
+          value={resource.data ? statistics.offline : "—"}
+          description="Heartbeat timeout or never seen"
           icon={<WifiOff size={22} />}
           color="amber"
         />
 
         <StatCard
           title="Average Battery"
-          value={`${statistics.averageBattery}%`}
-          description="Last reported demo battery level"
+          value={statistics.averageBattery != null ? `${statistics.averageBattery}%` : "—"}
+          description="Mean of reported battery values"
           icon={<BatteryCharging size={22} />}
           color="blue"
         />
@@ -127,15 +125,9 @@ export default function Devices() {
             const online =
               device.status === "Online";
 
-            const batteryStatus =
-              getBatteryStatus(device.battery);
-
-            const diagnostics =
-              getDeviceDiagnostics(device);
-
             return (
               <article
-                key={device.id}
+                key={device.deviceId}
                 className="device-card"
               >
 
@@ -151,7 +143,7 @@ export default function Devices() {
 
                     <div>
                       <h3>{device.name}</h3>
-                      <p>{device.id}</p>
+                      <p>{device.deviceId}</p>
                     </div>
 
                   </div>
@@ -182,33 +174,28 @@ export default function Devices() {
                     </span>
 
                     <strong>
-                      {device.battery}%
+                      {device.batteryLevel == null ? "Not reported" : `${device.batteryLevel}%`}
                     </strong>
 
                   </div>
 
-                  <div
-                    className="battery-track"
-                    role="progressbar"
-                    aria-label="Simulated battery level"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={device.battery}
-                  >
+                  {Number.isFinite(device.batteryLevel) && (
                     <div
-                      className={
-                        `battery-fill ${batteryStatus.color}`
-                      }
-                      style={{
-                        width: `${device.battery}%`,
-                      }}
-                    />
-                  </div>
+                      className="battery-track"
+                      role="progressbar"
+                      aria-label="Reported battery level"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={device.batteryLevel}
+                    >
+                      <div
+                        className={`battery-fill ${device.batteryLevel < 20 ? "red" : device.batteryLevel < 50 ? "amber" : "teal"}`}
+                        style={{ width: `${device.batteryLevel}%` }}
+                      />
+                    </div>
+                  )}
 
-                  <p>
-                    {batteryStatus.label} — simulated
-                    battery measurement
-                  </p>
+                  <p>Last reported battery measurement</p>
 
                 </div>
 
@@ -227,7 +214,7 @@ export default function Devices() {
                     ],
                     [
                       "Firmware Version",
-                      device.firmware,
+                      device.firmwareVersion,
                     ],
                     [
                       "Communication",
@@ -236,19 +223,10 @@ export default function Devices() {
                     [
                       "Sampling Target",
                       `${device.samplingTarget} Hz`,
-                    ],
-                    [
-                      "Dashboard Interval",
-                      `${device.dashboardInterval} ms`,
-                    ],
-                    [
-                      "Device Location",
-                      device.location,
-                    ],
-                    [
-                      "Data Source",
-                      device.dataSource,
-                    ],
+                    ], 
+                    ["Last Heartbeat", device.lastSeen
+                      ? new Date(device.lastSeen).toLocaleString("en-GB", { timeZone: "Asia/Colombo" })
+                      : "Never received"],
                     [
                       "Connection Status",
                       device.status,
@@ -262,82 +240,11 @@ export default function Devices() {
 
                 </div>
 
-                {/* Device actions */}
-
-                <div className="device-actions">
-
-                  <button
-                    className={
-                      `monitor-button ${online ? "warning" : "primary"}`
-                    }
-                    onClick={() =>
-                      toggleConnection(device.id)
-                    }
-                  >
-                    {online
-                      ? <WifiOff size={16} />
-                      : <Wifi size={16} />}
-
-                    {online
-                      ? "Simulate Disconnection"
-                      : "Simulate Reconnection"}
-                  </button>
-
-                </div>
-
-                {/* Device diagnostics */}
-
                 <div className="device-diagnostics">
-
                   <div className="panel-heading">
                     <h3>Hardware Diagnostics</h3>
-
-                    <p>
-                      Demonstration component status
-                    </p>
+                    <p>Component self-tests are not available yet.</p>
                   </div>
-
-                  {diagnostics.map((diagnostic) => (
-                    <div
-                      className="diagnostic-row"
-                      key={diagnostic.name}
-                    >
-
-                      <div className="diagnostic-name">
-
-                        {diagnostic.status === "Simulated OK"
-                          ? (
-                            <CheckCircle
-                              size={18}
-                              className="diagnostic-success"
-                            />
-                          )
-                          : (
-                            <Clock
-                              size={18}
-                              className="diagnostic-pending"
-                            />
-                          )}
-
-                        <span>{diagnostic.name}</span>
-
-                      </div>
-
-                      <span
-                        className={
-                          `status-badge ${
-                            diagnostic.status === "Simulated OK"
-                              ? "online"
-                              : "offline"
-                          }`
-                        }
-                      >
-                        {diagnostic.status}
-                      </span>
-
-                    </div>
-                  ))}
-
                 </div>
 
               </article>
