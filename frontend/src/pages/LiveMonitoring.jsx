@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   Activity,
@@ -7,7 +7,6 @@ import {
   Radio,
   Play,
   Pause,
-  Zap,
   RotateCcw,
 } from "lucide-react";
 
@@ -24,53 +23,35 @@ import {
 } from "recharts";
 
 import StatCard from "../components/StatCard";
-import { generateMotionData } from "../services/motionSimulator";
+import { DEVICE_ID, motionApi } from "../services/api";
+import { SOCKET_EVENTS } from "../services/socket";
+import { adaptMotion, formatMetric } from "../services/dataAdapters";
+import useResource from "../hooks/useResource";
+import ResourceNotice from "../components/ResourceNotice";
 
 const MAX_READINGS = 30;
+const events = [SOCKET_EVENTS.MOTION_UPDATE];
+
+async function loadReadings() {
+  const readings = await motionApi.getHistory(DEVICE_ID, MAX_READINGS);
+  return readings.map(adaptMotion);
+}
 
 export default function LiveMonitoring() {
   const [isRunning, setIsRunning] = useState(true);
+  const resource = useResource(loadReadings, {
+    events,
+    interval: 5000,
+    enabled: isRunning,
+  });
+  const readings = resource.data || [];
+  const latest = readings.at(-1);
+  const impactDetected = latest?.status === "Potential Impact";
 
-  const [readings, setReadings] = useState(
-    () => [generateMotionData()]
-  );
-
-  const impactRequested = useRef(false);
-
-  const latest = readings[readings.length - 1];
-
-  useEffect(() => {
-    if (!isRunning) return;
-
-    const interval = setInterval(() => {
-      const mode = impactRequested.current
-        ? "impact"
-        : "normal";
-
-      impactRequested.current = false;
-
-      const nextReading = generateMotionData(mode);
-
-      setReadings((previous) =>
-        [...previous, nextReading].slice(-MAX_READINGS)
-      );
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isRunning]);
-
-  const simulateImpact = () => {
-    impactRequested.current = true;
+  function refreshMonitoring() {
     setIsRunning(true);
-  };
-
-  const resetMonitoring = () => {
-    impactRequested.current = false;
-    setReadings([generateMotionData()]);
-  };
-
-  const impactDetected =
-    latest.status === "Potential Impact";
+    resource.refresh();
+  }
 
   return (
     <section className="page-container">
@@ -99,19 +80,11 @@ export default function LiveMonitoring() {
           </button>
 
           <button
-            className="monitor-button warning"
-            onClick={simulateImpact}
-          >
-            <Zap size={16} />
-            Simulate Impact
-          </button>
-
-          <button
             className="monitor-button secondary"
-            onClick={resetMonitoring}
+            onClick={refreshMonitoring}
           >
             <RotateCcw size={16} />
-            Reset
+            Refresh
           </button>
         </div>
       </div>
@@ -120,16 +93,18 @@ export default function LiveMonitoring() {
 
       <div className="simulation-notice">
         <Radio size={18} />
-        Simulation Mode — displaying generated
-        motion data, not actual ESP32 readings.
+        Backend telemetry — physical or test origin is not yet verified.
       </div>
+
+      <ResourceNotice resource={resource} />
+      {resource.data?.length === 0 && <p>No stored motion readings.</p>}
 
       {/* KPI cards */}
 
       <div className="stats-grid">
         <StatCard
           title="Acceleration Magnitude"
-          value={`${latest.acceleration.toFixed(2)} g`}
+          value={formatMetric(latest?.acceleration, 2, "g")}
           description="Combined three-axis acceleration"
           icon={<Activity size={22} />}
           color="teal"
@@ -137,7 +112,7 @@ export default function LiveMonitoring() {
 
         <StatCard
           title="Pitch Angle"
-          value={`${latest.pitch.toFixed(1)}°`}
+          value={formatMetric(latest?.pitch, 1, "°")}
           description="Forward and backward tilt"
           icon={<MoveVertical size={22} />}
           color="blue"
@@ -145,7 +120,7 @@ export default function LiveMonitoring() {
 
         <StatCard
           title="Roll Angle"
-          value={`${latest.roll.toFixed(1)}°`}
+          value={formatMetric(latest?.roll, 1, "°")}
           description="Sideways tilt"
           icon={<RotateCw size={22} />}
           color="blue"
@@ -153,7 +128,7 @@ export default function LiveMonitoring() {
 
         <StatCard
           title="Motion Status"
-          value={latest.status}
+          value={latest?.status ?? "No data"}
           description="Acceleration-based classification"
           icon={<Radio size={22} />}
           color={impactDetected ? "red" : "teal"}
@@ -272,7 +247,7 @@ export default function LiveMonitoring() {
         <div className="dashboard-panel">
           <div className="panel-heading">
             <h3>Acceleration Magnitude</h3>
-            <p>Impact threshold monitoring</p>
+            <p>Fixed prototype impact threshold (not a fall diagnosis)</p>
           </div>
 
           <ResponsiveContainer width="100%" height={280}>
@@ -287,7 +262,7 @@ export default function LiveMonitoring() {
               <YAxis
                 fontSize={11}
                 unit="g"
-                domain={[0, 5]}
+                domain={[0, "auto"]}
               />
 
               <Tooltip />
@@ -370,12 +345,12 @@ export default function LiveMonitoring() {
 
           <div>
             <span>Device ID</span>
-            <strong>FallSense-001</strong>
+            <strong>{DEVICE_ID}</strong>
           </div>
 
           <div>
             <span>Data Source</span>
-            <strong>Simulation</strong>
+            <strong>Unverified telemetry</strong>
           </div>
 
           <div>
@@ -387,7 +362,7 @@ export default function LiveMonitoring() {
 
           <div>
             <span>Update Interval</span>
-            <strong>1000 ms</strong>
+            <strong>Events / 5s polling</strong>
           </div>
 
           <div>
@@ -402,7 +377,7 @@ export default function LiveMonitoring() {
 
           <div>
             <span>Last Update</span>
-            <strong>{latest.time}</strong>
+            <strong>{latest?.time ?? "—"}</strong>
           </div>
 
         </div>
