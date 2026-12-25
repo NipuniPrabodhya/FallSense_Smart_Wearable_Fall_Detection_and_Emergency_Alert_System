@@ -36,6 +36,12 @@ export async function saveSettings(req, res, next) {
       "Device settings saved successfully.",
       settings
     );
+    emitRealtimeEvent(
+    SOCKET_EVENTS.SETTINGS_UPDATED,
+    {
+        deviceId: data.deviceId
+    }
+);
   } catch (error) {
     next(error);
   }
@@ -52,6 +58,12 @@ export async function resetSettings(req, res, next) {
       "Default settings restored successfully.",
       settings
     );
+    emitRealtimeEvent(
+    SOCKET_EVENTS.SETTINGS_UPDATED,
+    {
+        deviceId: data.deviceId
+    }
+);
   } catch (error) {
     next(error);
   }
