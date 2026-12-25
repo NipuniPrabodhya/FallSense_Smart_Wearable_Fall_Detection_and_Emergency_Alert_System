@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   Activity,
@@ -14,10 +14,10 @@ import {
 
 import {
   defaultSettings,
-  loadSettings,
-  saveSettings,
   validateSettings,
 } from "../services/settingsService";
+
+import { settingsApi, DEVICE_ID } from "../services/api";
 
 const detectionFields = [
   {
@@ -86,9 +86,30 @@ const notificationFields = [
 ];
 
 export default function Settings() {
-  const [settings, setSettings] = useState(loadSettings);
+  const [settings, setSettings] = useState(null);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [loadKey, setLoadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    settingsApi.get(DEVICE_ID)
+      .then((data) => {
+        if (active) {
+          setSettings(Object.fromEntries(
+            Object.keys(defaultSettings).map((key) => [key, data[key] ?? defaultSettings[key]])
+          ));
+          setMessage(null);
+        }
+      })
+      .catch((error) => {
+        if (active) setMessage({ type: "error", text: error.message });
+      });
+
+    return () => { active = false; };
+  }, [loadKey]);
 
   function updateSetting(key, value) {
     setSettings((previous) => ({
@@ -104,7 +125,7 @@ export default function Settings() {
     setMessage(null);
   }
 
-  function handleSave(event) {
+  async function handleSave(event) {
     event.preventDefault();
 
     const validationErrors = validateSettings(settings);
@@ -114,30 +135,46 @@ export default function Settings() {
     if (Object.keys(validationErrors).length > 0) {
       setMessage({
         type: "error",
-        text: "Please correct the configuration errors.",
+        text: Object.values(validationErrors).join(" "),
       });
 
       return;
     }
 
-    const success = saveSettings(settings);
+    setBusy(true);
 
-    setMessage({
-      type: success ? "success" : "error",
-      text: success
-        ? "Settings saved successfully on this browser."
-        : "Unable to save settings.",
-    });
+    try {
+      const saved = await settingsApi.update(DEVICE_ID, settings);
+      setSettings(Object.fromEntries(
+        Object.keys(defaultSettings).map((key) => [key, saved[key] ?? settings[key]])
+      ));
+      setMessage({ type: "success", text: "Settings saved to the backend. Hardware synchronization is pending." });
+    } catch (error) {
+      setMessage({ type: "error", text: error.message });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function restoreDefaults() {
     setSettings({ ...defaultSettings });
     setErrors({});
-
     setMessage({
       type: "success",
-      text: "Default values restored. Click Save Settings to apply them locally.",
+      text: "Default values staged. Click Save Settings to persist them.",
     });
+  }
+
+  if (!settings) {
+    return (
+      <section className="page-container">
+        <div className="page-heading"><h2>System Settings</h2></div>
+        <p role="status">{message?.text || "Loading device settings..."}</p>
+        <button className="monitor-button secondary" onClick={() => setLoadKey((key) => key + 1)}>
+          Retry
+        </button>
+      </section>
+    );
   }
 
   return (
@@ -153,9 +190,8 @@ export default function Settings() {
 
       <div className="simulation-notice">
         <Radio size={18} />
-        Configuration Preview — settings are stored
-        locally and are not yet synchronized with
-        the wearable device.
+        Configuration for {DEVICE_ID} is stored in the backend.
+        Wearable synchronization and external alerts are not yet implemented.
       </div>
 
       <form
@@ -163,6 +199,8 @@ export default function Settings() {
         onSubmit={handleSave}
         noValidate
       >
+
+        <fieldset disabled={busy} className="settings-fieldset">
 
         {/* Fall detection configuration */}
 
@@ -449,6 +487,7 @@ export default function Settings() {
 
         </div>
 
+        </fieldset>
       </form>
 
     </section>

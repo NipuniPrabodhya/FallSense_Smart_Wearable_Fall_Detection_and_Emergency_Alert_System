@@ -1731,3 +1731,11 @@
     animation: none;
   }
 }
+
+/* Keep the settings form layout while disabling controls during writes. */
+.settings-fieldset {
+  display: contents;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}

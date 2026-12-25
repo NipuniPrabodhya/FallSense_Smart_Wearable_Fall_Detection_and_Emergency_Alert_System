@@ -1,5 +1,3 @@
-const STORAGE_KEY = "fallsense-settings";
-
 export const defaultSettings = {
   impactThreshold: 2.5,
   freeFallThreshold: 0.5,
@@ -16,48 +14,6 @@ export const defaultSettings = {
 
   dashboardInterval: 1000,
 };
-
-export function loadSettings() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-
-    if (!saved) {
-      return { ...defaultSettings };
-    }
-
-    const settings = {
-      ...defaultSettings,
-      ...JSON.parse(saved),
-    };
-
-    if (Object.keys(validateSettings(settings)).length) {
-      return { ...defaultSettings };
-    }
-
-    return settings;
-  } catch {
-    return { ...defaultSettings };
-  }
-}
-
-export function saveSettings(settings) {
-  const errors = validateSettings(settings);
-
-  if (Object.keys(errors).length > 0) {
-    return false;
-  }
-
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(settings)
-    );
-
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function validateSettings(settings) {
   const errors = {};
@@ -113,6 +69,18 @@ export function validateSettings(settings) {
     )
   ) {
     errors.contactPhone = "Enter a valid phone number.";
+  }
+
+  if (!settings.buzzerEnabled && !settings.ledEnabled) {
+    errors.buzzerEnabled = "At least one local warning channel must be enabled.";
+  }
+
+  for (const key of ["orientationThreshold", "inactivityDuration", "cancellationTimeout"]) {
+    if (!Number.isInteger(settings[key])) errors[key] = "Enter a whole number.";
+  }
+
+  if (![500, 1000, 2000, 5000].includes(settings.dashboardInterval)) {
+    errors.dashboardInterval = "Select a supported update interval.";
   }
 
   return errors;
